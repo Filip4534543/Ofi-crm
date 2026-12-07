@@ -45,7 +45,7 @@ export default function InstallAppButton({ variant = 'header' }) {
       </button>
       {hint && (
         <p className="install-app-hint">
-          W Chrome kliknij ikonę instalacji w pasku adresu albo menu ⋮ → Zainstaluj Filip's CRM.
+          W Chrome kliknij ikonę instalacji w pasku adresu albo menu ⋮ → Zainstaluj OFI CRM.
         </p>
       )}
     </div>

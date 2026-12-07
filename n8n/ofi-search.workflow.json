@@ -1,0 +1,498 @@
+{
+  "name": "OFI CRM — wyszukiwanie",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Przed uruchomieniem\n1. W węźle **Set variables** wklej klucz Google Places w pole API_Key (stary klucz był w czacie — wygeneruj nowy).\n2. Wyłącz stary workflow z tym samym adresem webhooka.\n3. Kliknij **Listen for test event**. CRM woła adres testowy `/webhook-test/6a4d2cab-b7d7-4267-968b-95018792ff5d`.\n\nFiltry z aplikacji: `has_website` = tak/nie, `min_reviews` = liczba.",
+        "height": 280,
+        "width": 420
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        320
+      ],
+      "id": "a1b2c3d4-e5f6-4789-a012-3456789abcde",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "6a4d2cab-b7d7-4267-968b-95018792ff5d",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        704,
+        96
+      ],
+      "id": "2cad664b-7d39-44e4-a504-f467b76502be",
+      "name": "Webhook",
+      "webhookId": "6a4d2cab-b7d7-4267-968b-95018792ff5d"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "75fd4232-1d0d-460b-bd8a-657c69e13449",
+              "name": "API_Key",
+              "value": "WKLEJ_KLUCZ_GOOGLE_PLACES",
+              "type": "string"
+            },
+            {
+              "id": "4f768832-fbde-4f76-8ef4-c089eb17ec5e",
+              "name": "radius",
+              "value": 1000,
+              "type": "number"
+            },
+            {
+              "id": "58d844b8-01ea-46b5-8158-9a2982af5568",
+              "name": "save_sheet_id",
+              "value": "17-Zx44XVO1mNRSulN8gd0k0Kh1VlIDFN56PCMV9ep20",
+              "type": "string"
+            },
+            {
+              "id": "544bffc4-099d-4153-80d0-a0c73bb29194",
+              "name": "save_sheet_name",
+              "value": "Scraped_Places",
+              "type": "string"
+            },
+            {
+              "id": "75f0a033-9e4e-4b78-bd7b-f9b0012f3247",
+              "name": "max results",
+              "value": 120,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        928,
+        96
+      ],
+      "id": "49682a65-18c3-48fa-8148-61f115090c54",
+      "name": "Set variables"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ 'city - ' + ($('Webhook').first().json.body?.city || $('Webhook').first().json.query?.city || '') }}",
+        "hasOutputParser": false,
+        "options": {
+          "systemMessage": "You list the main districts of a city, or the main cities when the input is a state or province. Return only JSON, no markdown, in this exact shape: {\"Districts\":[\"district name\",\"district name\"]}. Use real names. Do not number the items."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1136,
+        96
+      ],
+      "id": "c9726869-c30a-44ef-9852-665e2600ea45",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1136,
+        416
+      ],
+      "id": "205061b2-9e37-4c58-a73b-b224e74c5296",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "T3cIySpZTLmXassA",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const first = $input.first()?.json || {};\nconst rawData = typeof first.output === 'string' ? first.output : '';\nconst hook = $('Webhook').first().json || {};\nconst params = { ...(hook.query || {}), ...(hook.body && typeof hook.body === 'object' ? hook.body : {}) };\nconst city = String(params.city || '').trim();\n\nfunction districtsFrom(parsed) {\n  const value = parsed?.Districts ?? parsed?.districts;\n  if (Array.isArray(value)) {\n    return value\n      .map((item) => (typeof item === 'string' ? item : item?.name || item?.district || ''))\n      .filter(Boolean);\n  }\n  if (value && typeof value === 'object') {\n    return Object.values(value).map((item) => String(item || '')).filter(Boolean);\n  }\n  return [];\n}\n\nlet names = [];\nif (rawData.trim()) {\n  let cleaned = rawData.replace(/```json|```/g, '').trim();\n  cleaned = cleaned.replace(/\\[([\\s\\S]*?)\\]/g, (match, inner) => (\n    /\"[^\"]+\"\\s*:/.test(inner) ? '{' + inner + '}' : match\n  ));\n  try {\n    names = districtsFrom(JSON.parse(cleaned));\n  } catch (error) {\n    names = [];\n  }\n}\nif (!names.length && city) names = [city];\n\nreturn names\n  .map((name) => String(name).replace(/\\s+/g, ' ').trim())\n  .filter(Boolean)\n  .map((name) => ({ json: { Districts: name } }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1488,
+        96
+      ],
+      "id": "775cc728-4b76-48bc-bcec-d4140d182877",
+      "name": "Dzielnice"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://places.googleapis.com/v1/places:searchText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-Api-Key",
+              "value": "={{ $('Set variables').first().json.API_Key }}"
+            },
+            {
+              "name": "X-Goog-FieldMask",
+              "value": "places.displayName,places.formattedAddress,places.internationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,places.googleMapsUri"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ textQuery: [$('Webhook').first().json.body?.keyword || $('Webhook').first().json.query?.keyword || '', $json.Districts || ''].filter(Boolean).join(' ') }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1888,
+        96
+      ],
+      "id": "d82aaa47-0928-4491-a111-384795b4ebbd",
+      "name": "Google Places API",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hook = $('Webhook').first().json || {};\nconst params = { ...(hook.query || {}), ...(hook.body && typeof hook.body === 'object' ? hook.body : {}) };\nconst wantSite = String(params.has_website || 'nie').toLowerCase() === 'tak';\nconst minReviews = Number(params.min_reviews ?? 5);\nconst maxRaw = Number($('Set variables').first().json['max results']);\nconst maxResults = maxRaw > 0 ? maxRaw : 120;\nconst blocked = ['facebook', 'instagram', 'booksy', 'fresha', 'znanylekarz', 'booking'];\n\nfunction hasRealSite(url) {\n  if (url === undefined || url === null) return false;\n  const value = String(url).trim().toLowerCase();\n  if (!value || value === 'undefined' || value === 'null') return false;\n  return !blocked.some((part) => value.includes(part));\n}\n\nconst seen = new Set();\nconst places = [];\n\nfor (const item of $input.all()) {\n  const rows = Array.isArray(item.json?.places) ? item.json.places : [];\n  for (const place of rows) {\n    const reviews = Number(place.userRatingCount || 0);\n    if (!Number.isFinite(reviews) || reviews < minReviews) continue;\n    const site = hasRealSite(place.websiteUri);\n    if (wantSite ? !site : site) continue;\n    const name = String(place.displayName?.text || '').trim();\n    if (!name) continue;\n    const key = place.googleMapsUri || name + '|' + (place.formattedAddress || '');\n    if (seen.has(key)) continue;\n    seen.add(key);\n    places.push(place);\n    if (places.length >= maxResults) break;\n  }\n  if (places.length >= maxResults) break;\n}\n\nreturn [{ json: { places } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2096,
+        96
+      ],
+      "id": "c4e8a1b2-6d3f-4a90-9c71-0b5e2f8a11d4",
+      "name": "Filtr leadów"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9f59bdcc-5c6e-4370-96e9-31276a094343",
+              "leftValue": "={{ $json.places.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2304,
+        96
+      ],
+      "id": "3951b33a-a613-4b55-ad00-35d93f6ec423",
+      "name": "Są leady?"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "places",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        2528,
+        0
+      ],
+      "id": "7fda2577-2a62-4c77-8368-79c627f6cc6b",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2768,
+        0
+      ],
+      "id": "2943941d-fc19-43d4-ba46-b0163bde7e51",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item.json || {};\nconst name = item.displayName?.text || item.title || item.name || '';\nconst address = item.formattedAddress || item.address || '';\n\nreturn {\n  json: {\n    cleaned: String(name).replace(/\\s+/g, ' ').trim(),\n    cleaned_address: String(address).replace(/\\s+/g, ' ').trim(),\n    Maps_url: item.googleMapsUri || '',\n    Phone: item.internationalPhoneNumber || '',\n    Website: item.websiteUri || '',\n    Rating: item.rating ?? null,\n    Rating_count: item.userRatingCount ?? null,\n  },\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3008,
+        160
+      ],
+      "id": "e268df91-6db0-4fd5-9f1e-7ecb97edfad4",
+      "name": "Lead"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ojyulmbktfhxzyjbvmqn.supabase.co/functions/v1/n8n-leads",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "7709c24f56e5672047cc5c8afe1a345489ebebb7683ab8a0708c428d70b0ff1a"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  search_id: $('Webhook').first().json.body?.search_id ?? $('Webhook').first().json.query?.search_id ?? null,\n  done: false,\n  Company_Name: $json.cleaned || '',\n  Maps_url: $json.Maps_url || '',\n  Phone: $json.Phone || '',\n  Adress: $json.cleaned_address || '',\n  Website: $json.Website || '',\n  Rating: $json.Rating ?? null,\n  Rating_count: $json.Rating_count ?? null,\n  Contact_Name: '-',\n  Prospect_Name: '-'\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3248,
+        160
+      ],
+      "id": "b9d27469-e0fb-4297-90a0-74a97a599735",
+      "name": "Wyślij lead",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 0.1
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3488,
+        160
+      ],
+      "id": "3b2b2627-3746-46c1-b542-5e613eda64f6",
+      "name": "Wait",
+      "webhookId": "0db0ff69-797d-4ee9-b898-d35eab6bfbdf"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ojyulmbktfhxzyjbvmqn.supabase.co/functions/v1/n8n-leads",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "7709c24f56e5672047cc5c8afe1a345489ebebb7683ab8a0708c428d70b0ff1a"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  search_id: $('Webhook').first().json.body?.search_id ?? $('Webhook').first().json.query?.search_id ?? null,\n  done: true,\n  leads: []\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3008,
+        320
+      ],
+      "id": "faf09b77-2c01-4e75-b1dc-26fe4df8871d",
+      "name": "Zakończ wyszukiwanie",
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Set variables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set variables": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Dzielnice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dzielnice": {
+      "main": [
+        [
+          {
+            "node": "Google Places API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Places API": {
+      "main": [
+        [
+          {
+            "node": "Filtr leadów",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtr leadów": {
+      "main": [
+        [
+          {
+            "node": "Są leady?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Są leady?": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Zakończ wyszukiwanie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Zakończ wyszukiwanie",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead": {
+      "main": [
+        [
+          {
+            "node": "Wyślij lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wyślij lead": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

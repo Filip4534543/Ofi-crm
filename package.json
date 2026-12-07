@@ -1,23 +1,26 @@
 {
-  "name": "filips-crm",
+  "name": "ofi-crm",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:server": "node server/index.js",
-    "dev:client": "npm run dev --prefix client",
-    "build": "npm run build --prefix client",
-    "start": "NODE_ENV=production node server/index.js",
-    "install:all": "npm install && npm install --prefix client"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "@netlify/blobs": "^8.1.0",
-    "better-sqlite3": "^11.7.0",
-    "concurrently": "^9.1.0",
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "jsonwebtoken": "^9.0.2",
-    "serverless-http": "^3.2.0"
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@fontsource/inter": "^5.3.1",
+    "@supabase/supabase-js": "2.120.0",
+    "lucide-react": "^1.88.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.0.3",
+    "vite-plugin-pwa": "^2.0.0"
   }
 }

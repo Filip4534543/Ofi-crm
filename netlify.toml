@@ -1,22 +1,19 @@
 [build]
-  command = "npm run install:all && npm run build"
-  publish = "client/dist"
-  functions = "netlify/functions"
+  command = "npm ci && npm run build"
+  publish = "dist"
 
 [build.environment]
   NODE_VERSION = "20"
-  NETLIFY = "true"
 
-[context.production.environment]
-  NETLIFY = "true"
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 
-[context.deploy-preview.environment]
-  NETLIFY = "true"
-
-[functions]
-  node_bundler = "esbuild"
-  included_files = ["server/**"]
-  external_node_modules = ["better-sqlite3", "@netlify/blobs"]
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
 
 [[headers]]
   for = "/sw.js"
@@ -28,12 +25,6 @@
   for = "/manifest.json"
   [headers.values]
     Content-Type = "application/manifest+json"
-
-[[redirects]]
-  from = "/api/*"
-  to = "/.netlify/functions/api"
-  status = 200
-  force = true
 
 [[redirects]]
   from = "/*"
