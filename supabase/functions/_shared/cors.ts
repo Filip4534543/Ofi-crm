@@ -3,13 +3,25 @@ const LOCAL_ORIGINS = new Set([
   'http://127.0.0.1:5173',
 ]);
 
+function httpsHost(origin: string): string {
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'https:' ? url.hostname : '';
+  } catch {
+    return '';
+  }
+}
+
 export function corsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get('origin') || '';
   const site = Deno.env.get('SITE_URL') || '';
+  const host = httpsHost(origin);
   const allowed =
     LOCAL_ORIGINS.has(origin) ||
     (site !== '' && origin === site) ||
-    origin.endsWith('.netlify.app');
+    origin.endsWith('.netlify.app') ||
+    host === 'ofi-app.pl' ||
+    host.endsWith('.ofi-app.pl');
 
   return {
     'Access-Control-Allow-Origin': allowed ? origin : 'http://localhost:5173',
